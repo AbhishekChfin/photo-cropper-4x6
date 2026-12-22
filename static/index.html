@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>4:6 Photo Cropper</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <h1>4:6 Photo Cropper</h1>
+        <p class="subtitle">
+          Upload any photo to auto-crop to a 4:6 portrait aspect ratio, compress
+          under 2 MB, and download. Powered by FastAPI + Pillow.
+        </p>
+      </header>
+
+      <section
+        id="dropzone"
+        class="dropzone"
+        role="button"
+        tabindex="0"
+        aria-label="Upload a photo"
+      >
+        <input
+          id="file-input"
+          type="file"
+          accept="image/*,.heic,.heif,.avif,.webp,.png,.jpg,.jpeg,.bmp,.tiff,.gif"
+          hidden
+        />
+        <div class="dropzone-content">
+          <p class="dropzone-title">Drop a photo here, or click to upload</p>
+          <p class="dropzone-hint">
+            Supports JPEG, PNG, WebP, GIF, BMP, TIFF, AVIF, and HEIC/HEIF (up to
+            25 MB)
+          </p>
+        </div>
+      </section>
+
+      <div id="status" class="status hidden" role="status" aria-live="polite"></div>
+      <div id="error" class="error hidden" role="alert"></div>
+
+      <section id="workspace" class="workspace hidden" aria-label="Result">
+        <div class="controls">
+          <div class="control-group" role="group" aria-label="Crop position">
+            <span id="anchor-label" class="control-label">Crop</span>
+            <button type="button" class="chip" data-anchor="start">Top</button>
+            <button type="button" class="chip active" data-anchor="center">
+              Center
+            </button>
+            <button type="button" class="chip" data-anchor="end">Bottom</button>
+          </div>
+          <div class="control-actions">
+            <button id="rotate-btn" type="button" class="btn-secondary">
+              Rotate 90°
+            </button>
+            <button id="reset-btn" type="button" class="btn-link">
+              Upload another
+            </button>
+          </div>
+        </div>
+
+        <div class="grid">
+          <figure class="panel">
+            <figcaption class="panel-title">Original</figcaption>
+            <div class="preview-frame">
+              <img id="original-preview" alt="Original uploaded photo" />
+              <p id="original-fallback" class="preview-fallback hidden">
+                Browser cannot preview this raw format directly, but the server
+                decoded it cleanly into the 4:6 JPEG output.
+              </p>
+            </div>
+            <dl id="original-meta" class="meta"></dl>
+          </figure>
+
+          <figure class="panel">
+            <figcaption class="panel-title">
+              4:6 Output <span class="muted">(ready to download)</span>
+            </figcaption>
+            <div class="preview-frame">
+              <img id="output-preview" alt="Cropped and compressed 4:6 portrait preview" />
+            </div>
+            <dl id="output-meta" class="meta"></dl>
+          </figure>
+        </div>
+
+        <div class="download-bar">
+          <a id="download-btn" class="btn-primary" download="photo-4x6.jpg">
+            Download 4:6 Photo
+          </a>
+        </div>
+      </section>
+
+      <details class="notes">
+        <summary>How the backend handles any photo (including a 10 MB sideways HEIC)</summary>
+        <ul>
+          <li>
+            <strong>Streaming upload guard:</strong> <code>POST /api/process</code>
+            reads the file in 1 MB chunks and rejects uploads over 25 MB with HTTP
+            <code>413</code>, plus sets <code>Image.MAX_IMAGE_PIXELS</code> to
+            block decompression bombs.
+          </li>
+          <li>
+            <strong>All formats on the server:</strong>
+            <code>pillow-heif</code> registers HEIC/HEIF decoding inside Pillow
+            so JPEG, PNG, WebP, GIF, BMP, TIFF, AVIF, and HEIC all go through the
+            same <code>Image.open()</code> pipeline on every browser.
+          </li>
+          <li>
+            <strong>Sideways orientation:</strong> Reads EXIF tag
+            <code>0x0112</code> for diagnostics, then applies
+            <code>ImageOps.exif_transpose()</code> once (<code>pillow-heif</code>
+            applies HEIC <code>irot</code> on decode and resets orientation to
+            prevent double rotation). Saving without EXIF guarantees the output
+            renders upright everywhere.
+          </li>
+          <li>
+            <strong>Transparency &amp; color modes:</strong> Composites alpha
+            channels onto white, scales 16-bit grayscale cleanly, and converts
+            CMYK/palette modes to RGB before JPEG encoding.
+          </li>
+          <li>
+            <strong>Exact 4:6 crop &amp; &lt;2 MB compression:</strong> Crops to
+            an exact integer 2:3 ratio (capped at 1600×2400 px with Lanczos
+            resampling), then binary-searches JPEG quality (30–92) to stay
+            strictly under 1.95 MB, stepping down dimensions only if needed.
+          </li>
+          <li>
+            <strong>Non-blocking FastAPI:</strong> Runs CPU-bound Pillow work in
+            <code>run_in_threadpool</code> so the async event loop stays
+            responsive; returns the JPEG directly with zero disk storage.
+          </li>
+        </ul>
+      </details>
+    </main>
+
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>
